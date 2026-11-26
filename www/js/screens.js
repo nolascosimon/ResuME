@@ -483,7 +483,7 @@ screens.resumes = {
                 var id = btn.getAttribute("data-menu");
                 chooser(findResume(id).name, [
                     { icon: "bi-eye", label: "Open", action: function () { openResume(id); } },
-                    { icon: "bi-share", label: "Share", action: function () { toast("Sharing is not ready yet"); } },
+                    { icon: "bi-share", label: "Share", action: function () { sharePdf(findResume(id)); } },
                     { icon: "bi-pencil", label: "Rename", action: function () { renameResume(id); } },
                     { icon: "bi-trash", label: "Delete", action: function () { deleteResume(id); } }
                 ]);
@@ -728,7 +728,11 @@ screens.certificates = {
             };
         });
         button.onclick = function () {
-            toast("Certificate export is not ready yet");
+            var ids = [];
+            el.querySelectorAll("[data-c]:checked").forEach(function (c) {
+                ids.push(c.getAttribute("data-c"));
+            });
+            exportCertificates(ids);
         };
     }
 };
@@ -869,16 +873,15 @@ screens.backup = {
             '<button id="b-restore" class="btn btn-line w-100"><i class="bi bi-upload"></i>Restore from file</button>';
     },
     setup: function (el) {
-        el.querySelector("#b-make").onclick = function () {
-            toast("Backup is not ready yet");
-        };
+        el.querySelector("#b-make").onclick = createBackup;
         el.querySelector("#b-restore").onclick = function () {
             var input = document.createElement("input");
             input.type = "file";
             input.onchange = function () {
-                if (!input.files[0]) return;
+                var file = input.files[0];
+                if (!file) return;
                 confirmBox("Restore this backup?", "This replaces the data currently on this phone.", "Restore", function () {
-                    toast("Restore is not ready yet");
+                    restoreBackup(file);
                 });
             };
             input.click();

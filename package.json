@@ -1,7 +1,7 @@
 {
   "name": "com.resume.app",
   "displayName": "ResuME",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Record college achievements and generate resumes.",
   "main": "index.js",
   "license": "Apache-2.0",
@@ -15,6 +15,7 @@
       "cordova-plugin-network-information": {},
       "cordova-plugin-statusbar": {},
       "cordova-plugin-splashscreen": {},
+      "cordova-plugin-x-socialsharing": {},
       "cordova-plugin-file-opener2": {},
       "cordova-plugin-local-notification": {},
       "cordova-sqlite-storage": {}
@@ -28,6 +29,7 @@
     "cordova-plugin-local-notification": "^1.2.3",
     "cordova-plugin-network-information": "^3.1.0",
     "cordova-plugin-splashscreen": "^6.0.1",
+    "cordova-plugin-x-socialsharing": "^6.0.4",
     "cordova-plugin-statusbar": "^4.0.0",
     "cordova-sqlite-storage": "^7.0.0"
   }
