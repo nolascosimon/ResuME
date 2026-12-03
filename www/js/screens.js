@@ -218,20 +218,12 @@ screens.entryForm = {
     }
 };
 
-function reword(text) {
-    var t = text.replace(/\s+/g, " ").trim();
-    t = t.charAt(0).toUpperCase() + t.slice(1);
-    if (!/[.!?]$/.test(t)) t += ".";
-    if (/^(half|full|one|two|three)[\s-]/i.test(t)) {
-        t = "Attended a " + t.charAt(0).toLowerCase() + t.slice(1);
-    }
-    return t;
-}
-
 screens.suggest = {
     title: "Description Suggestion",
     render: function (p) {
-        if (!p.reworded) p.reworded = reword(p.draft.description);
+        if (!p.reworded) {
+            return '<div class="note info"><i class="bi bi-hourglass-split"></i><span>Rewording your note...</span></div>';
+        }
         return '<div class="compare"><div class="box"><b>Your note</b>' + esc(p.draft.description) + "</div>" +
             '<div class="box new"><b>Reworded <span class="ai-tag">AI</span></b>' +
             '<textarea id="s-new" class="form-control border-0 p-0 mt-1" rows="3" style="background:transparent">' + esc(p.reworded) + "</textarea></div></div>" +
@@ -239,6 +231,21 @@ screens.suggest = {
             '<div class="btn-row"><button id="s-keep" class="btn btn-line">Keep original</button><button id="s-use" class="btn btn-navy">Use this</button></div>';
     },
     setup: function (el, p) {
+        if (!p.reworded) {
+            if (p.asked) return;
+            p.asked = true;
+            improveText(p.draft.description, function (error, text) {
+                if (!isShowing(p)) return;
+                if (error) {
+                    toast(error);
+                    back();
+                    return;
+                }
+                p.reworded = text;
+                refresh();
+            });
+            return;
+        }
         el.querySelector("#s-use").onclick = function () {
             var text = el.querySelector("#s-new").value.trim();
             if (text) p.draft.description = text;
@@ -286,7 +293,7 @@ screens.details = {
         };
         el.querySelector("#d-delete").onclick = function () {
             confirmBox("Delete this entry?", "The entry and its proof will be removed from this phone.", "Delete", function () {
-                                var removed = findEntry(p.id);
+                var removed = findEntry(p.id);
                 if (removed) removeProofFiles(removed.proofs);
                 data.entries = data.entries.filter(function (e) { return e.id != p.id; });
                 data.resumes.forEach(function (r) {
@@ -307,7 +314,7 @@ screens.proofViewer = {
         if (!proof) return emptyMessage("bi-exclamation-circle", "This proof is no longer available.");
         if (!proof.file) return emptyMessage("bi-file-earmark-x", "The proof file could not be found.");
 
-                if (proof.type == "pdf") {
+        if (proof.type == "pdf") {
             if (window.cordova) {
                 return '<div class="list-card mb-3"><div class="row-item"><div class="row-lead"><i class="bi bi-file-earmark-pdf"></i></div><div class="row-main"><div class="row-title">' + esc(proof.name) + '</div><div class="row-sub">PDF file</div></div></div></div>' +
                     '<button type="button" id="proof-open-pdf" class="btn btn-navy w-100">Open PDF</button>';
@@ -376,10 +383,17 @@ screens.scan = {
             return html + '<div class="note"><i class="bi bi-wifi-off"></i><span>No internet. The photo will be saved with the entry so you can scan it later.</span></div>' +
                 '<div class="btn-row"><button id="sc-later" class="btn btn-navy wide">Save photo with entry</button><button id="sc-retake" class="btn btn-line">Retake</button></div>';
         }
+        if (p.reading) {
+            return html + '<div class="note info"><i class="bi bi-hourglass-split"></i><span>Reading the certificate...</span></div>';
+        }
+        if (!p.found) {
+            return html + aiButton("sc-read", "Read certificate", "btn-navy w-100") +
+                '<div class="btn-row mt-2"><button id="sc-later" class="btn btn-line wide">Save photo with entry</button><button id="sc-retake" class="btn btn-line">Retake</button></div>';
+        }
         return html + '<div class="panel"><div class="panel-head">Suggested details <span class="ai-tag">AI</span></div>' +
-            '<div class="kv"><small>Title</small><input id="sc-title" class="bare" value="XCites Cybersecurity Event"></div>' +
-            '<div class="kv"><small>Issuer</small><input id="sc-issuer" class="bare" value="College of Computer Studies"></div>' +
-            '<div class="kv"><small>Date</small><input id="sc-date" type="date" class="bare" value="2025-09-20"></div></div>' +
+            '<div class="kv"><small>Title</small><input id="sc-title" class="bare" value="' + esc(p.found.title) + '"></div>' +
+            '<div class="kv"><small>Issuer</small><input id="sc-issuer" class="bare" value="' + esc(p.found.issuer) + '"></div>' +
+            '<div class="kv"><small>Date</small><input id="sc-date" type="date" class="bare" value="' + p.found.date + '"></div></div>' +
             '<div class="note"><i class="bi bi-exclamation-circle"></i><span>The AI can be wrong. Check each detail before using it.</span></div>' +
             '<div class="btn-row"><button id="sc-use" class="btn btn-navy wide">Use These Details</button><button id="sc-retake" class="btn btn-line">Retake</button></div>';
     },
@@ -398,7 +412,26 @@ screens.scan = {
         if (el.querySelector("#sc-retake")) {
             el.querySelector("#sc-retake").onclick = function () {
                 p.photo = null;
+                p.found = null;
                 refresh();
+            };
+        }
+        if (el.querySelector("#sc-read")) {
+            el.querySelector("#sc-read").onclick = function () {
+                p.reading = true;
+                refresh();
+                scanCertificate(p.photo, function (error, found) {
+                    p.reading = false;
+                    if (!isShowing(p)) return;
+                    if (error) {
+                        toast(error);
+                    } else if (!found.title && !found.issuer && !found.date) {
+                        toast("Nothing could be read. Try a clearer photo of the certificate.");
+                    } else {
+                        p.found = found;
+                    }
+                    refresh();
+                });
             };
         }
         if (el.querySelector("#sc-later")) {
@@ -431,21 +464,27 @@ screens.scan = {
 screens.aiNotice = {
     title: "AI Notice",
     render: function (p) {
-        var html = '<div class="note info"><i class="bi bi-shield-check"></i><span>Three features use an outside AI service: Certificate Scan, Description Improver, and Resume Suggestions.</span></div>' +
+        return '<div class="note info"><i class="bi bi-shield-check"></i><span>Three features use Groq, an outside AI service: Certificate Scan, Description Improver, and Resume Suggestions.</span></div>' +
             '<div class="list-card mb-3">' +
-            '<div class="row-item"><div class="row-lead"><i class="bi bi-cloud-arrow-up"></i></div><div class="row-main"><div class="row-title">What is sent</div><div class="row-sub">Only the certificate photo, your rough description, or the pasted job posting with entry titles.</div></div></div>' +
-            '<div class="row-item"><div class="row-lead"><i class="bi bi-person-slash"></i></div><div class="row-main"><div class="row-title">What is never sent</div><div class="row-sub">Your name and contact details stay on this phone.</div></div></div></div>';
-        if (p.next) {
-            html += '<button id="n-ok" class="btn btn-navy w-100">I Understand</button>';
-        }
-        return html;
+            '<div class="row-item"><div class="row-lead"><i class="bi bi-cloud-arrow-up"></i></div><div class="row-main"><div class="row-title">What is sent</div><div class="row-sub">Only the certificate photo, your rough description, or the pasted job posting with entry titles, categories, and your program and year level.</div></div></div>' +
+            '<div class="row-item"><div class="row-lead"><i class="bi bi-person-slash"></i></div><div class="row-main"><div class="row-title">What is never sent</div><div class="row-sub">Your name, email, phone number, and address stay on this phone.</div></div></div></div>' +
+            '<div class="field"><label for="n-key">Your Groq API key</label><input id="n-key" type="password" class="form-control" value="' + esc(getAIKey()) + '" placeholder="Paste the key here"><div class="error-text">Enter your key.</div>' +
+            '<div class="muted mt-1">Get a free key at console.groq.com/keys. It is saved on this phone only and is not included in backups.</div></div>' +
+            '<button id="n-ok" class="btn btn-navy w-100">' + (p.next ? "Save and Continue" : "Save Key") + "</button>";
     },
     setup: function (el, p) {
-        if (!p.next) return;
         el.querySelector("#n-ok").onclick = function () {
+            var key = el.querySelector("#n-key").value.trim();
+            el.querySelector("#n-key").classList.toggle("is-invalid", !key);
+            if (!key) return;
+            setAIKey(key);
             data.aiAccepted = true;
             saveData();
-            replace(p.next, p.nextParams);
+            if (p.next) {
+                replace(p.next, p.nextParams);
+            } else {
+                toast("Key saved");
+            }
         };
     }
 };
@@ -590,6 +629,9 @@ screens.jobPosting = {
     title: "Job Posting Suggestions",
     render: function (p) {
         var html = '<div class="field"><label for="j-text">Job or OJT posting</label><textarea id="j-text" class="form-control" rows="6" placeholder="Paste the posting here">' + esc(p.text || "") + "</textarea></div>";
+        if (p.working) {
+            return html + '<div class="note info"><i class="bi bi-hourglass-split"></i><span>Finding matching entries...</span></div>';
+        }
         if (!p.results) {
             return html + aiButton("j-go", "Find matching entries", "btn-navy w-100");
         }
@@ -611,23 +653,24 @@ screens.jobPosting = {
                     toast("Paste a longer posting");
                     return;
                 }
-                var words = text.toLowerCase().match(/[a-z]{4,}/g) || [];
                 p.text = text;
-                p.results = data.entries.map(function (e) {
-                    var content = (e.title + " " + e.category + " " + e.description).toLowerCase();
-                    var score = 0;
-                    words.forEach(function (w) {
-                        if (content.indexOf(w) > -1) score++;
-                    });
-                    return { entry: e, score: score, fits: score > 0 };
-                }).sort(function (a, b) { return b.score - a.score; });
-                if (p.results.length > 0 && !p.results[0].fits) {
-                    p.results.slice(0, 2).forEach(function (r) { r.fits = true; });
-                }
-                p.picks = p.results.filter(function (r) { return r.fits; }).map(function (r) { return r.entry.id; });
-                p.summary = data.profile.year.replace(" Year", "") + "-year " + data.profile.program.replace(/^BS /, "") + " student with hands-on experience in " +
-                    p.results.filter(function (r) { return r.fits; }).slice(0, 2).map(function (r) { return r.entry.category.toLowerCase(); }).join(" and ") + ".";
+                p.working = true;
                 refresh();
+                matchPosting(text, data.entries, data.profile, function (error, found) {
+                    p.working = false;
+                    if (!isShowing(p)) return;
+                    if (error) {
+                        toast(error);
+                        refresh();
+                        return;
+                    }
+                    p.results = data.entries.map(function (e) {
+                        return { entry: e, fits: found.ids.indexOf(e.id) > -1 };
+                    }).sort(function (a, b) { return b.fits - a.fits; });
+                    p.picks = found.ids;
+                    p.summary = found.summary;
+                    refresh();
+                });
             };
         }
         if (el.querySelector("#j-use")) {

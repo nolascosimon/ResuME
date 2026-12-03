@@ -257,8 +257,12 @@ function removeProofFiles(proofs) {
     });
 }
 
+function isShowing(params) {
+    return stack[stack.length - 1].params === params;
+}
+
 function useAI(name, params) {
-    if (data.aiAccepted) {
+    if (data.aiAccepted && getAIKey()) {
         go(name, params);
     } else {
         go("aiNotice", { next: name, nextParams: params });
