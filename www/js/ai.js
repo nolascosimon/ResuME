@@ -45,7 +45,8 @@ function askAI(prompt, photo, done) {
     var body = {
         model: AI_MODEL,
         messages: [{ role: "user", content: content }],
-        response_format: { type: "json_object" }
+        response_format: { type: "json_object" },
+        max_tokens: 500
     };
     fetch(AI_URL, {
         method: "POST",
